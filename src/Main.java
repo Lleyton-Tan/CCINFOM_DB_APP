@@ -8,6 +8,7 @@ public class Main {
         try (Connection conn = DBConnections.getConnection()) {
 
             System.out.println("DB Connected!");
+            new MainMenu().start();
 
         } catch (SQLException e) {
             e.printStackTrace();

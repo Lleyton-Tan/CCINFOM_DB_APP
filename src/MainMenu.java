@@ -19,8 +19,15 @@ public class MainMenu {
             switch(choice){
 
                 case 1:
+                    // Menu Item table: for its owner to connect
+                    break;
 
+                case 2:
+                    new Menu_Item_Ingredients_Table().menu();
+                    break;
 
+                case 5:
+                    return;
             }
         }
     }
