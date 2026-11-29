@@ -6,6 +6,7 @@ public class MainMenu {
     public void start(){
 
         Menu_Item_Table.createTable();
+        Order_Records_Table.createTable();
 
         while(true){
 
@@ -28,6 +29,11 @@ public class MainMenu {
 
                 case 2:
 
+                case 3:
+
+                    new Order_Records_Table().menu();
+
+                    break;
 
                 case 6:
 
