@@ -6,6 +6,8 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
+
+
 //inventory table managing operations, reports, and views
 public class Inventory_Table {
     private static final String[] CATEGORIES = {
@@ -25,6 +27,29 @@ public class Inventory_Table {
             BigDecimal price,
             LocalDate expiryDate,
             String branchName) {}
+
+//initialize inventory_table
+    public static void createTable(){
+        String sql = "CREATE TABLE IF NOT EXISTS inventory_table (" +
+                    "ingredient_code INT NOT NULL," +
+                    "ingredient_name VARCHAR(50) NOT NULL,"+
+                    "unit_measure VARCHAR(20) NOT NULL,"+
+                    "category VARCHAR(50) NOT NULL,"+
+                    "description VARCHAR(300) NULL,"+
+                    "quantity_in_stock INT NOT NULL,"+
+                    "price INT NOT NULL,"+
+                    "expiry_date DATE NULL"+
+                    ")";
+
+        try (Connection con = DBConnections.getConnection();
+             Statement st = con.createStatement()) {
+            st.executeUpdate(sql);
+        } catch (SQLException e) {
+            System.out.println("Error creating table: " + e.getMessage());
+        }
+    }
+
+
 
     // display menu
     public void menu() {

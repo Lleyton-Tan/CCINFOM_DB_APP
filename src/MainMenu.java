@@ -2,8 +2,6 @@ public class MainMenu {
 
     public void start(){
 
-        Menu_Item_Table.createTable();
-
         while(true){
 
             System.out.println("\n --- MAIN MENU: RESTAURANT TABLES ---");
