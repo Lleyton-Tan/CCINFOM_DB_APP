@@ -275,7 +275,52 @@ public class Menu_Item_Table {
 
     public void reportsMenu(){
 
+        while(true){
 
+            System.out.println("\n--- MENU_ITEM REPORTS ---");
+            System.out.println("[1] Menu Item Sales Performance (per month)");
+            System.out.println("[2] Back");
+
+            int choice = Input.readInt("Choice: ");
+
+            switch(choice){
+
+                case 1: {
+
+                    int year = Input.readInt("Please input the desired year (e.g. 2026): ");
+                    int month = Input.readInt(("Please input the desired month (1 - January, 2 - February): "));
+
+                    while (month < 1 || month > 12) {
+
+                        System.out.println("Month must be between 1 and 12!");
+
+                        month = Input.readInt(("Please input the desired month (1 - January, 2 - February): "));
+                    }
+
+                    show("SELECT m.menu_item_code, m.menu_item_name, "
+                                + "COALESCE(SUM(o.quantity), 0) AS total_sold, "
+                                + "COALESCE(SUM(o.total_price), 0) AS total_revenue "
+                                + "FROM menu_item m "
+                                + "LEFT JOIN order_record o ON m.menu_item_code AND o.menu_item_code "
+                                + "AND o.completion_status = 'Completed' "
+                                + "AND YEAR(o.order_time) = ? AND MONTH(o.order_time) = ? "
+                                + "GROUP BY m.menu_item_code, m.menu_item_name "
+                                + "ORDER BY total_revenue DESC ",
+                                String.valueOf(year), String.valueOf(month));
+
+                    break;
+
+                }
+
+                case 2:
+
+                    return;
+
+                default:
+
+                    System.out.println("Invalid choice!");
+            }
+        }
     }
 
     // runs insert, update, and delete. blank values are replaced as NULL
