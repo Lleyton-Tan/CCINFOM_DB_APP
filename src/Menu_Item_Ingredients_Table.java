@@ -14,21 +14,48 @@ public class Menu_Item_Ingredients_Table {
     // "Low Stock" means the inventory can make fewer than this many servings
     private static final BigDecimal LOW_STOCK_SERVINGS = new BigDecimal("5");
 
-    // Shared SELECT: joins the two other tables so names can be shown instead of only codes
+    // Shared SELECT: joins the two other tables to get the current names and stock
     private static final String SELECT_ALL =
-            "SELECT mii.menu_item_ingredient_code, mii.menu_item_code, m.name, "
-            + "mii.ingredient_code, i.ingredient_name, mii.quantity_required, mii.unit_of_measure, "
-            + "i.quantity_in_stock, i.unit_measure, i.expiry_date "
-            + "FROM menu_item_ingredient mii "
-            + "JOIN menu_item m ON m.menu_item_code = mii.menu_item_code "
-            + "JOIN inventory i ON i.ingredient_code = mii.ingredient_code ";
+            "SELECT mii.MenuItemCode, m.MenuItemName, mii.IngredientCode, i.IngredientName, "
+            + "mii.QuantityRequired, mii.UnitMeasure, i.QuantityInStock, i.UnitMeasure, i.ExpiryDate "
+            + "FROM MENU_ITEM_INGREDIENTS mii "
+            + "JOIN MENU_ITEM m ON m.MenuItemCode = mii.MenuItemCode "
+            + "JOIN INVENTORY i ON i.IngredientCode = mii.IngredientCode ";
 
-    private static final String ORDER_BY_ITEM = "ORDER BY m.name, i.ingredient_name";
+    private static final String ORDER_BY_ITEM = "ORDER BY m.MenuItemName, i.IngredientName";
+
+    // picks one record using its two-part primary key
+    private static final String WHERE_KEY = "WHERE mii.MenuItemCode = ? AND mii.IngredientCode = ?";
 
     // One joined row
-    private record Row(int code, int menuItemCode, String menuItemName, int ingredientCode,
+    private record Row(int menuItemCode, String menuItemName, int ingredientCode,
                        String ingredientName, BigDecimal required, String unit,
                        BigDecimal stock, String stockUnit, LocalDate expiry) {}
+
+    // Creates the empty table if it does not exist yet.
+    // MENU_ITEM and INVENTORY must be created first because of the foreign keys.
+    public void createTable(){
+
+        String sql = "CREATE TABLE IF NOT EXISTS MENU_ITEM_INGREDIENTS ("
+                + "MenuItemCode INT NOT NULL, "
+                + "IngredientCode INT NOT NULL, "
+                + "MenuItemName VARCHAR(100) NOT NULL, "
+                + "IngredientName VARCHAR(50) NOT NULL, "
+                + "QuantityRequired INT NOT NULL, "
+                + "UnitMeasure INT NOT NULL, "
+                + "PRIMARY KEY (MenuItemCode, IngredientCode), "
+                + "FOREIGN KEY (MenuItemCode) REFERENCES MENU_ITEM (MenuItemCode), "
+                + "FOREIGN KEY (IngredientCode) REFERENCES INVENTORY (IngredientCode))";
+
+        try (Connection con = DBConnections.getConnection();
+             Statement st = con.createStatement()) {
+
+            st.executeUpdate(sql);
+        }
+        catch (SQLException e){
+            System.out.println("Could not create MENU_ITEM_INGREDIENTS: " + e.getMessage());
+        }
+    }
 
     public void menu(){
 
@@ -65,7 +92,7 @@ public class Menu_Item_Ingredients_Table {
             showMenuItems(con);
             int menuItemCode = Input.readInt("Menu item code: ");
 
-            if(!exists(con, "SELECT 1 FROM menu_item WHERE menu_item_code = ?", menuItemCode)){
+            if(menuItemName(con, menuItemCode) == null){
                 System.out.println("No menu item has that code.");
                 return;
             }
@@ -83,29 +110,20 @@ public class Menu_Item_Ingredients_Table {
 
             BigDecimal quantity = readQuantity("Quantity required per serving (in " + unit + "): ");
 
-            // next code: 1001, 1002, ...
-            int nextCode;
-
-            try (Statement st = con.createStatement();
-                 ResultSet rs = st.executeQuery(
-                         "SELECT COALESCE(MAX(menu_item_ingredient_code), 1000) FROM menu_item_ingredient")) {
-                rs.next();
-                nextCode = rs.getInt(1) + 1;
-            }
-
-            String sql = "INSERT INTO menu_item_ingredient (menu_item_ingredient_code, menu_item_code, "
-                    + "ingredient_code, quantity_required, unit_of_measure) VALUES (?, ?, ?, ?, ?)";
+            String sql = "INSERT INTO MENU_ITEM_INGREDIENTS (MenuItemCode, IngredientCode, "
+                    + "MenuItemName, IngredientName, QuantityRequired, UnitMeasure) VALUES (?, ?, ?, ?, ?, ?)";
 
             try (PreparedStatement ps = con.prepareStatement(sql)) {
 
-                ps.setInt(1, nextCode);
-                ps.setInt(2, menuItemCode);
-                ps.setInt(3, ingredientCode);
-                ps.setBigDecimal(4, quantity);
-                ps.setString(5, unit);
+                ps.setInt(1, menuItemCode);
+                ps.setInt(2, ingredientCode);
+                ps.setString(3, menuItemName(con, menuItemCode));
+                ps.setString(4, ingredientName(con, ingredientCode));
+                ps.setBigDecimal(5, quantity);
+                ps.setString(6, unit);
                 ps.executeUpdate();
 
-                System.out.println("Record created. Menu item ingredient code: " + nextCode);
+                System.out.println("Record created.");
             }
         }
         catch (SQLIntegrityConstraintViolationException e){
@@ -124,9 +142,11 @@ public class Menu_Item_Ingredients_Table {
         try (Connection con = DBConnections.getConnection()) {
 
             printRows(fetch(con, SELECT_ALL + ORDER_BY_ITEM));
-            int code = Input.readInt("Code of the record to update: ");
+            System.out.println("\nWhich record do you want to update?");
+            int oldMenuItemCode = Input.readInt("Menu item code: ");
+            int oldIngredientCode = Input.readInt("Ingredient code: ");
 
-            List<Row> found = fetch(con, SELECT_ALL + "WHERE mii.menu_item_ingredient_code = ?", code);
+            List<Row> found = fetch(con, SELECT_ALL + WHERE_KEY, oldMenuItemCode, oldIngredientCode);
 
             if(found.isEmpty()){
                 System.out.println("Record not found.");
@@ -139,7 +159,7 @@ public class Menu_Item_Ingredients_Table {
             showMenuItems(con);
             int menuItemCode = readIntOrKeep("Menu item code", old.menuItemCode());
 
-            if(!exists(con, "SELECT 1 FROM menu_item WHERE menu_item_code = ?", menuItemCode)){
+            if(menuItemName(con, menuItemCode) == null){
                 System.out.println("No menu item has that code. Nothing was changed.");
                 return;
             }
@@ -168,19 +188,23 @@ public class Menu_Item_Ingredients_Table {
                 quantity = parseQuantity(s);
                 if(quantity != null) break;
 
-                System.out.println("Enter a number from 0.001 to 9999999.999, with up to 3 decimal places.");
+                System.out.println("Enter a whole number greater than 0.");
             }
 
-            String sql = "UPDATE menu_item_ingredient SET menu_item_code = ?, ingredient_code = ?, "
-                    + "quantity_required = ?, unit_of_measure = ? WHERE menu_item_ingredient_code = ?";
+            String sql = "UPDATE MENU_ITEM_INGREDIENTS SET MenuItemCode = ?, IngredientCode = ?, "
+                    + "MenuItemName = ?, IngredientName = ?, QuantityRequired = ?, UnitMeasure = ? "
+                    + "WHERE MenuItemCode = ? AND IngredientCode = ?";
 
             try (PreparedStatement ps = con.prepareStatement(sql)) {
 
                 ps.setInt(1, menuItemCode);
                 ps.setInt(2, ingredientCode);
-                ps.setBigDecimal(3, quantity);
-                ps.setString(4, unit);
-                ps.setInt(5, code);
+                ps.setString(3, menuItemName(con, menuItemCode));
+                ps.setString(4, ingredientName(con, ingredientCode));
+                ps.setBigDecimal(5, quantity);
+                ps.setString(6, unit);
+                ps.setInt(7, oldMenuItemCode);
+                ps.setInt(8, oldIngredientCode);
                 ps.executeUpdate();
 
                 System.out.println("Record updated.");
@@ -202,9 +226,11 @@ public class Menu_Item_Ingredients_Table {
         try (Connection con = DBConnections.getConnection()) {
 
             printRows(fetch(con, SELECT_ALL + ORDER_BY_ITEM));
-            int code = Input.readInt("Code of the record to delete: ");
+            System.out.println("\nWhich record do you want to delete?");
+            int oldMenuItemCode = Input.readInt("Menu item code: ");
+            int oldIngredientCode = Input.readInt("Ingredient code: ");
 
-            List<Row> found = fetch(con, SELECT_ALL + "WHERE mii.menu_item_ingredient_code = ?", code);
+            List<Row> found = fetch(con, SELECT_ALL + WHERE_KEY, oldMenuItemCode, oldIngredientCode);
 
             if(found.isEmpty()){
                 System.out.println("Record not found.");
@@ -219,9 +245,10 @@ public class Menu_Item_Ingredients_Table {
             }
 
             try (PreparedStatement ps = con.prepareStatement(
-                    "DELETE FROM menu_item_ingredient WHERE menu_item_ingredient_code = ?")) {
+                    "DELETE FROM MENU_ITEM_INGREDIENTS WHERE MenuItemCode = ? AND IngredientCode = ?")) {
 
-                ps.setInt(1, code);
+                ps.setInt(1, oldMenuItemCode);
+                ps.setInt(2, oldIngredientCode);
                 ps.executeUpdate();
 
                 System.out.println("Record deleted.");
@@ -263,7 +290,7 @@ public class Menu_Item_Ingredients_Table {
             showMenuItems(con);
             int menuItemCode = Input.readInt("Menu item code: ");
 
-            printRows(fetch(con, SELECT_ALL + "WHERE mii.menu_item_code = ? " + ORDER_BY_ITEM, menuItemCode));
+            printRows(fetch(con, SELECT_ALL + "WHERE mii.MenuItemCode = ? " + ORDER_BY_ITEM, menuItemCode));
         }
         catch (SQLException e){
             System.out.println("Error: " + e.getMessage());
@@ -301,8 +328,8 @@ public class Menu_Item_Ingredients_Table {
 
         try (Connection con = DBConnections.getConnection()) {
 
-            printRows(fetch(con, SELECT_ALL + "WHERE mii.quantity_required BETWEEN ? AND ? "
-                    + "ORDER BY mii.quantity_required, m.name", min, max));
+            printRows(fetch(con, SELECT_ALL + "WHERE mii.QuantityRequired BETWEEN ? AND ? "
+                    + "ORDER BY mii.QuantityRequired, m.MenuItemName", min, max));
         }
         catch (SQLException e){
             System.out.println("Error: " + e.getMessage());
@@ -409,11 +436,11 @@ public class Menu_Item_Ingredients_Table {
 
                 while(rs.next()){
 
-                    Date expiry = rs.getDate(10);
+                    Date expiry = rs.getDate(9);
 
-                    rows.add(new Row(rs.getInt(1), rs.getInt(2), rs.getString(3), rs.getInt(4),
-                            rs.getString(5), rs.getBigDecimal(6), rs.getString(7), rs.getBigDecimal(8),
-                            rs.getString(9), expiry == null ? null : expiry.toLocalDate()));
+                    rows.add(new Row(rs.getInt(1), rs.getString(2), rs.getInt(3), rs.getString(4),
+                            rs.getBigDecimal(5), rs.getString(6), rs.getBigDecimal(7),
+                            rs.getString(8), expiry == null ? null : expiry.toLocalDate()));
                 }
             }
         }
@@ -428,25 +455,25 @@ public class Menu_Item_Ingredients_Table {
             return;
         }
 
-        System.out.printf("%n%-6s %-22s %-22s %10s %-8s %s%n",
-                "Code", "Menu Item", "Ingredient", "Qty Req.", "Unit", "Availability");
+        System.out.printf("%n%-9s %-22s %-9s %-22s %10s %-6s %s%n",
+                "Item Code", "Menu Item", "Ing. Code", "Ingredient", "Qty Req.", "Unit", "Availability");
 
         for(Row r : rows){
-            System.out.printf("%-6d %-22s %-22s %10s %-8s %s%n", r.code(), r.menuItemName(),
-                    r.ingredientName(), r.required(), r.unit(), status(r, LocalDate.now()));
+            System.out.printf("%-9d %-22s %-9d %-22s %10s %-6s %s%n", r.menuItemCode(), r.menuItemName(),
+                    r.ingredientCode(), r.ingredientName(), r.required(), r.unit(), status(r, LocalDate.now()));
         }
     }
 
     private void showMenuItems(Connection con) throws SQLException {
 
         System.out.println("\nMenu items:");
-        showList(con, "SELECT menu_item_code, name FROM menu_item ORDER BY menu_item_code");
+        showList(con, "SELECT MenuItemCode, MenuItemName FROM MENU_ITEM ORDER BY MenuItemCode");
     }
 
     private void showIngredients(Connection con) throws SQLException {
 
         System.out.println("\nIngredients:");
-        showList(con, "SELECT ingredient_code, ingredient_name FROM inventory ORDER BY ingredient_code");
+        showList(con, "SELECT IngredientCode, IngredientName FROM INVENTORY ORDER BY IngredientCode");
     }
 
     private void showList(Connection con, String sql) throws SQLException {
@@ -458,25 +485,24 @@ public class Menu_Item_Ingredients_Table {
         }
     }
 
-    private boolean exists(Connection con, String sql, int code) throws SQLException {
+    // These return null if the code does not exist
+    private String menuItemName(Connection con, int code) throws SQLException {
+        return lookup(con, "SELECT MenuItemName FROM MENU_ITEM WHERE MenuItemCode = ?", code);
+    }
+
+    private String ingredientName(Connection con, int code) throws SQLException {
+        return lookup(con, "SELECT IngredientName FROM INVENTORY WHERE IngredientCode = ?", code);
+    }
+
+    private String inventoryUnit(Connection con, int code) throws SQLException {
+        return lookup(con, "SELECT UnitMeasure FROM INVENTORY WHERE IngredientCode = ?", code);
+    }
+
+    private String lookup(Connection con, String sql, int code) throws SQLException {
 
         try (PreparedStatement ps = con.prepareStatement(sql)) {
 
             ps.setInt(1, code);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
-        }
-    }
-
-    // Returns null if the ingredient does not exist or has no unit
-    private String inventoryUnit(Connection con, int ingredientCode) throws SQLException {
-
-        try (PreparedStatement ps = con.prepareStatement(
-                "SELECT unit_measure FROM inventory WHERE ingredient_code = ?")) {
-
-            ps.setInt(1, ingredientCode);
 
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getString(1) : null;
@@ -484,20 +510,16 @@ public class Menu_Item_Ingredients_Table {
         }
     }
 
-    // Returns null unless the text is a positive number that fits DECIMAL(10,3)
+    // Returns null unless the text is a positive whole number (the column is INT)
     private static BigDecimal parseQuantity(String s){
 
         try{
-            BigDecimal q = new BigDecimal(s.trim());
-
-            if(q.signum() > 0 && q.stripTrailingZeros().scale() <= 3
-                    && q.compareTo(new BigDecimal("9999999.999")) <= 0) return q;
+            int q = Integer.parseInt(s.trim());
+            return q > 0 ? BigDecimal.valueOf(q) : null;
         }
         catch (NumberFormatException e){
             return null;
         }
-
-        return null;
     }
 
     private BigDecimal readQuantity(String prompt){
@@ -507,7 +529,7 @@ public class Menu_Item_Ingredients_Table {
             BigDecimal q = parseQuantity(Input.readLine(prompt));
             if(q != null) return q;
 
-            System.out.println("Enter a number from 0.001 to 9999999.999, with up to 3 decimal places.");
+            System.out.println("Enter a whole number greater than 0.");
         }
     }
 
