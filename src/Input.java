@@ -12,7 +12,7 @@ public class Input {
 
         System.out.print(prompt);
 
-        return scanner.nextLine();
+        return scanner.nextLine().trim();
 
     }
 

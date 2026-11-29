@@ -301,7 +301,7 @@ public class Menu_Item_Table {
                                 + "COALESCE(SUM(o.quantity), 0) AS total_sold, "
                                 + "COALESCE(SUM(o.total_price), 0) AS total_revenue "
                                 + "FROM menu_item m "
-                                + "LEFT JOIN order_record o ON m.menu_item_code AND o.menu_item_code "
+                                + "LEFT JOIN order_record o ON m.menu_item_code = o.menu_item_code "
                                 + "AND o.completion_status = 'Completed' "
                                 + "AND YEAR(o.order_time) = ? AND MONTH(o.order_time) = ? "
                                 + "GROUP BY m.menu_item_code, m.menu_item_name "

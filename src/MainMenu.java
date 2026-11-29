@@ -1,6 +1,3 @@
-import java.util.List;
-
-
 public class MainMenu {
 
     public void start(){
@@ -28,8 +25,24 @@ public class MainMenu {
 
                 case 2:
 
+                    new Menu_Item_Ingredients_Table().menu();
 
-                case 6:
+                    break;
+
+                case 3:
+
+                    new Order_Records_Table().menu();
+
+                    break;
+
+                case 4:
+
+                    new Inventory_Table().menu();
+
+                    break;
+
+
+                case 5:
 
                     System.out.println("Thank you for using the Database!");
 

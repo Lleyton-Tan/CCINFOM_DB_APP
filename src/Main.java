@@ -17,6 +17,9 @@ public class Main {
         }
 
         Menu_Item_Table.createTable();
+        Inventory_Table.createTable();
+        Menu_Item_Ingredients_Table.createTable();
+        Order_Records_Table.createTable();
 
         new MainMenu().start();
 

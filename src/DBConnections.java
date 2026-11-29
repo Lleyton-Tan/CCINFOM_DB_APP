@@ -1,5 +1,5 @@
 // Used to read files (db.properties)
-import java.io.File;
+
 import java.io.FileInputStream;
 
 // Used for throwing exceptions when file is not found
@@ -33,7 +33,7 @@ public class DBConnections {
 
         }catch (IOException e){
 
-            throw new RuntimeException("Could not read dp.properties file", e);
+            throw new RuntimeException("Could not read db.properties file", e);
         }
 
         // Opens a connection to the MySQL database using the url, username, and password from db.properties
