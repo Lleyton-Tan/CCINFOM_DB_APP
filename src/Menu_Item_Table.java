@@ -157,6 +157,8 @@ public class Menu_Item_Table {
     // updates a row/record
     public void updateRecord(){
 
+        show("SELECT * FROM menu_item");
+
         String code = String.valueOf(Input.readInt("Menu item code to update: "));
         System.out.println("\nLeave a field blank and press Enter to keep its current value.");
 

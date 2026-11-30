@@ -6,9 +6,9 @@ public class MainMenu {
 
             System.out.println("\n --- MAIN MENU: RESTAURANT TABLES ---");
             System.out.println("[1] Menu Item Table");
-            System.out.println("[2] Menu Item Ingredients Table");
-            System.out.println("[3] Order Records");
-            System.out.println("[4] Inventory Table");
+            System.out.println("[2] Inventory Table");
+            System.out.println("[3] Menu Item Ingredients Table");
+            System.out.println("[4] Order Records");
             System.out.println("[5] Exit Application");
 
             int choice = Input.readInt("Choice: ");
@@ -23,19 +23,19 @@ public class MainMenu {
 
                 case 2:
 
-                    new Menu_Item_Ingredients_Table().menu();
+                    new Inventory_Table().menu();
 
                     break;
 
                 case 3:
 
-                    new Order_Records_Table().menu();
+                    new Menu_Item_Ingredients_Table().menu();
 
                     break;
 
                 case 4:
 
-                    new Inventory_Table().menu();
+                    new Order_Records_Table().menu();
 
                     break;
 
