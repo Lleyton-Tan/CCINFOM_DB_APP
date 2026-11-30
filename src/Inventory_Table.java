@@ -89,7 +89,7 @@ public class Inventory_Table {
         String category = Input.readChoice("Category", CATEGORIES);
         String description = Input.readLine("Description (optional): ").trim(); //trim spaces
         BigDecimal quantity = readQuantity("Quantity in Stock: ", false);
-        BigDecimal price = new BigDecimal(Input.readDecimal("Price: "));
+        BigDecimal price = readPriceOrKeep("Price", null);
         LocalDate expiryDate = readDateOrNull("Expiry date (YYYY-MM-DD): ");
         String branchName = Input.readRequired("Branch name: ");
 
@@ -184,8 +184,16 @@ public class Inventory_Table {
                 ps.setInt(9, code);//match WHERE ingredient code
 
                 ps.executeUpdate();
-                System.out.println("Record updated.");
             }
+
+            //menu_item_ingredient keeps its own copy of the ingredient name (per the ERD), so keep it in sync
+            try (PreparedStatement ps = con.prepareStatement(
+                    "UPDATE menu_item_ingredient SET ingredient_name = ? WHERE ingredient_code = ?")) {
+                ps.setString(1, name);
+                ps.setInt(2, code);
+                ps.executeUpdate();
+            }
+            System.out.println("Record updated.");
         } catch (SQLException e) {
             System.out.println("Error: " + e.getMessage());
         }
@@ -210,6 +218,11 @@ public class Inventory_Table {
             //display record to be deleted
             printRows(found);
 
+            if (!Input.readLine("Delete this ingredient? (y/n): ").equalsIgnoreCase("y")) {
+                System.out.println("Delete cancelled.");
+                return;
+            }
+
             //prepare and run DELETE
             try (PreparedStatement ps = con.prepareStatement(
                     "DELETE FROM inventory WHERE ingredient_code = ?")) {
@@ -219,7 +232,7 @@ public class Inventory_Table {
             }
         } catch (SQLIntegrityConstraintViolationException e) {
             //find foreign key errors if menu_item_ingredient still references this ingredient
-            System.out.println("Cannot delete: this ingredient is referenced by other records.");
+            System.out.println("Cannot delete: this ingredient is still used in menu item ingredients. Remove those records first.");
         } catch (SQLException e) {
             System.out.println("Error: " + e.getMessage());
         }
@@ -340,15 +353,76 @@ public class Inventory_Table {
     }
 
     public void reportsMenu() {
-        System.out.println("\n--- INVENTORY REPORTS ---");
-        System.out.println("[1] List of Ingredients");
-        System.out.println("[2] Back");
+        while (true) {
+            System.out.println("\n--- INVENTORY REPORTS ---");
+            System.out.println("[1] Inventory Summary by Category (stock, prices, expiry)");
+            System.out.println("[2] List of Ingredients per Branch for a Month");
+            System.out.println("[3] Back");
 
-        int choice = Input.readInt("Choice: ");
+            int choice = Input.readInt("Choice: ");
 
-        if (choice == 1) {
-            listIngredientsPerBranchForMonth();
+            switch (choice) {
+                case 1: inventorySummaryReport();
+                break;
+                case 2: listIngredientsPerBranchForMonth();
+                break;
+                case 3:
+                return;
+                default: System.out.println("[Invalid] Please choose a number from 1-3.");
+            }
         }
+    }
+
+    //Inventory Management report: totals per category based on stock, prices and expiry dates
+    private void inventorySummaryReport() {
+        String sql = "SELECT category, "
+                + "COUNT(*) AS ingredients, "
+                + "SUM(quantity_in_stock > 0) AS in_stock, "
+                + "SUM(quantity_in_stock = 0) AS out_of_stock, "
+                + "SUM(quantity_in_stock) AS total_stock, "
+                + "SUM(quantity_in_stock * price) AS stock_value, "
+                + "AVG(price) AS avg_price, "
+                + "SUM(expiry_date < CURDATE()) AS expired, "
+                + "SUM(expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)) AS expiring_7_days "
+                + "FROM inventory GROUP BY category WITH ROLLUP";
+
+        try (Connection con = DBConnections.getConnection();
+             Statement st = con.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+
+            System.out.println("\n=== INVENTORY SUMMARY REPORT (as of " + LocalDate.now() + ") ===");
+            System.out.printf("%-14s %6s %8s %8s %14s %14s %10s %8s %10s%n",
+                    "Category", "Items", "In Stock", "Out", "Total Stock", "Stock Value", "Avg Price", "Expired", "Exp. 7d");
+
+            int rows = 0;
+            while (rs.next()) {
+                String category = rs.getString("category");
+                if (category == null) {
+                    System.out.println("-".repeat(100));
+                    category = "ALL";
+                }
+                System.out.printf("%-14s %6d %8d %8d %14s %14s %10s %8d %10d%n",
+                        truncate(category, 14),
+                        rs.getInt("ingredients"),
+                        rs.getInt("in_stock"),
+                        rs.getInt("out_of_stock"),
+                        rs.getBigDecimal("total_stock"),
+                        money(rs.getBigDecimal("stock_value")),
+                        money(rs.getBigDecimal("avg_price")),
+                        rs.getInt("expired"),
+                        rs.getInt("expiring_7_days"));
+                rows++;
+            }
+
+            if (rows == 0) System.out.println("No ingredients in inventory.");
+            System.out.println("Note: total stock adds up quantities across different units of measure.");
+        } catch (SQLException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+
+    private static String money(BigDecimal value) {
+        return value == null ? "0.00" : value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 
     // display list of ingredients for a branch and month (YYYY-MM)
@@ -356,11 +430,11 @@ public class Inventory_Table {
         String branch = Input.readRequired("Branch name: ").trim();
         YearMonth targetMonth = readYearMonth("Month (YYYY-MM): ");
         LocalDate startOfMonth = targetMonth.atDay(1); //calculate first day of that month
-        LocalDate endOfMonth = targetMonth.atEndOfMonth(); //calculate last day of that month
 
         try (Connection con = DBConnections.getConnection()) {
-            String sql = SELECT_ALL + "WHERE LOWER(branch_name) = LOWER(?) " + "AND (expiry_date IS NULL OR (expiry_date BETWEEN ? AND ?)) " + "ORDER BY category, ingredient_name";
-            List<Row> rows = fetch(con, sql, branch, Date.valueOf(startOfMonth), Date.valueOf(endOfMonth));
+            String sql = SELECT_ALL + "WHERE LOWER(branch_name) = LOWER(?) " + "AND (expiry_date IS NULL OR expiry_date >= ?) " + "ORDER BY category, ingredient_name";
+            //ingredients that were still usable at some point in the month (not expired before it started)
+            List<Row> rows = fetch(con, sql, branch, Date.valueOf(startOfMonth));
 
             //report header
             System.out.println("\n=== INGREDIENTS REPORT: " + branch.toUpperCase() + " (" + targetMonth + ") ===");
@@ -536,8 +610,12 @@ public class Inventory_Table {
     //prompts for a price, returning the current value if Enter is pressed
     private static BigDecimal readPriceOrKeep(String label, BigDecimal current) {
         while (true) {
-            String s = Input.readLine(label + " [" + current + "]: ").trim();
-            if (s.isEmpty()) return current;//if empty keep current value
+            String s = Input.readLine(current == null ? label + ": " : label + " [" + current + "]: ").trim();
+            if (s.isEmpty()) {
+                if (current != null) return current;//if empty keep current value
+                System.out.println("This field cannot be empty.");
+                continue;
+            }
             try {
                 //parse and validate non-negative price w/ up to 2 decimal places
                 BigDecimal p = new BigDecimal(s);

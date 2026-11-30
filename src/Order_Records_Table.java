@@ -6,10 +6,11 @@ import java.time.format.DateTimeParseException;
 public class Order_Records_Table {
 
     private static final String[] Status = {"Pending", "Completed", "Cancelled"};
+    private static final String[] Payment = {"Cash", "Card", "E-Wallet"};
 
     private static final String ORDER_VIEW =
             "SELECT o.order_code, m.menu_item_name, o.table_number, o.quantity, "
-            + "o.total_price, o.order_time, o.completion_status "
+            + "o.total_price, o.order_time, o.mode_of_payment, o.completion_status "
             + "FROM order_record o "
             + "JOIN menu_item m ON m.menu_item_code = o.menu_item_code";
 
@@ -84,11 +85,22 @@ public class Order_Records_Table {
                 quantity INT NOT NULL CHECK (quantity > 0),
                 total_price DECIMAL(10,2) NOT NULL,
                 order_time DATETIME NOT NULL,
+                mode_of_payment VARCHAR(50) NOT NULL DEFAULT 'Cash',
                 completion_status ENUM('Pending', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
                 PRIMARY KEY (order_code, menu_item_code),
                 FOREIGN KEY (menu_item_code) REFERENCES menu_item(menu_item_code)
             )
             """);
+
+            // tables made by older versions of the app have no mode_of_payment column yet
+            try(ResultSet rs = con.getMetaData().getColumns(con.getCatalog(), null, "order_record", "mode_of_payment")){
+
+                if(!rs.next()){
+
+                    st.executeUpdate("ALTER TABLE order_record "
+                            + "ADD COLUMN mode_of_payment VARCHAR(50) NOT NULL DEFAULT 'Cash' AFTER order_time");
+                }
+            }
         }
 
         catch(SQLException e){
@@ -100,7 +112,8 @@ public class Order_Records_Table {
     // creates ONE order that can hold several menu items
     public void createRecord(){
 
-        int tableNumber = Input.readInt("Table number: ");
+        int tableNumber = readTableNumber("Table number: ");
+        String payment = Input.readChoice("Mode of payment", Payment);
 
         show("SELECT * FROM menu_item");
 
@@ -139,7 +152,7 @@ public class Order_Records_Table {
 
                         System.out.println("Quantity must be at least 1.");
                     }
-                    else if(addLine(con, nextCode, tableNumber, itemCode, quantity, orderTime)){
+                    else if(addLine(con, nextCode, tableNumber, itemCode, quantity, orderTime, payment)){
 
                         lines++;
                     }
@@ -179,7 +192,7 @@ public class Order_Records_Table {
 
     // inserts one menu item row of an order, returns false if the item cannot be added
     private boolean addLine(Connection con, int orderCode, int tableNumber,
-                            int itemCode, int quantity, Timestamp orderTime) throws SQLException{
+                            int itemCode, int quantity, Timestamp orderTime, String payment) throws SQLException{
 
         BigDecimal price;
 
@@ -210,7 +223,7 @@ public class Order_Records_Table {
         }
 
         String sql = "INSERT INTO order_record (order_code, menu_item_code, table_number, "
-                + "quantity, total_price, order_time) VALUES (?, ?, ?, ?, ?, ?)";
+                + "quantity, total_price, order_time, mode_of_payment) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
         try(PreparedStatement ps = con.prepareStatement(sql)){
 
@@ -221,6 +234,7 @@ public class Order_Records_Table {
             // total price = the price at the time of the order * quantity
             ps.setBigDecimal(5, price.multiply(BigDecimal.valueOf(quantity)));
             ps.setTimestamp(6, orderTime);
+            ps.setString(7, payment);
 
             ps.executeUpdate();
 
@@ -242,14 +256,16 @@ public class Order_Records_Table {
         System.out.println("\nLeave a field blank and press Enter to keep its current value.");
 
         String tableNumber = readOptionalWholeNumber("New table number: ");
+        String payment = Input.readOptionalChoice("New mode of payment", Payment);
         String status = Input.readOptionalChoice("New completion status", Status);
 
-        // table number and status belong to the whole order, so every row of the order is updated
+        // table number, payment and status belong to the whole order, so every row of the order is updated
         int rows = update("UPDATE order_record SET "
                 + "table_number = COALESCE(NULLIF(?, ''), table_number), "
+                + "mode_of_payment = COALESCE(NULLIF(?, ''), mode_of_payment), "
                 + "completion_status = COALESCE(NULLIF(?, ''), completion_status) "
                 + "WHERE order_code = ?",
-                tableNumber, status, code);
+                tableNumber, payment, status, code);
 
         if(rows == 0){
 
@@ -349,7 +365,8 @@ public class Order_Records_Table {
             System.out.println("[2] Tables With The Most Orders");
             System.out.println("[3] View By Order Time");
             System.out.println("[4] View By Completion Status");
-            System.out.println("[5] Back");
+            System.out.println("[5] View By Mode Of Payment");
+            System.out.println("[6] Back");
 
             int choice = Input.readInt("Choice: ");
 
@@ -375,6 +392,13 @@ public class Order_Records_Table {
                     String from = readDate("From date (YYYY-MM-DD): ");
                     String to = readDate("To date (YYYY-MM-DD): ");
 
+                    if(LocalDate.parse(from).isAfter(LocalDate.parse(to))){
+
+                        System.out.println("The From date cannot be after the To date.");
+
+                        break;
+                    }
+
                     show(ORDER_VIEW + " WHERE o.order_time >= ? "
                             + "AND o.order_time < DATE_ADD(?, INTERVAL 1 DAY) "
                             + "ORDER BY o.order_time", from, to);
@@ -391,7 +415,16 @@ public class Order_Records_Table {
                     break;
                 }
 
-                case 5:
+                case 5: {
+
+                    String choicePayment = Input.readChoice("Mode of payment", Payment);
+
+                    show(ORDER_VIEW + " WHERE o.mode_of_payment = ? ORDER BY o.order_time", choicePayment);
+
+                    break;
+                }
+
+                case 6:
 
                     return;
 
@@ -467,12 +500,28 @@ public class Order_Records_Table {
 
             String value = Input.readLine(prompt);
 
-            if(value.isEmpty() || value.matches("\\d+")){
+            if(value.isEmpty() || (value.matches("\\d{1,9}") && Integer.parseInt(value) > 0)){
 
                 return value;
             }
 
-            System.out.println("Enter a whole number, or leave blank.");
+            System.out.println("Enter a whole number greater than 0, or leave blank.");
+        }
+    }
+
+    // keeps asking until the table number is at least 1
+    private int readTableNumber(String prompt){
+
+        while(true){
+
+            int value = Input.readInt(prompt);
+
+            if(value > 0){
+
+                return value;
+            }
+
+            System.out.println("Table number must be at least 1.");
         }
     }
 
