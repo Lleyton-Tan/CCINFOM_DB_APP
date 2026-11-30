@@ -396,7 +396,18 @@ public class Menu_Item_Table {
                     // Prints every column of this row
                     for(int i = 1; i <= cols; i++){
 
-                        System.out.printf("%-22s", rs.getString(i));
+                        String value = rs.getString(i);
+
+                        if(value == null){
+
+                            value = "-";
+                        }
+                        else if(value.length() > 20){
+
+                            value = value.substring(0, 17) + "...";
+                        }
+
+                        System.out.printf("%-22s", value);
                     }
 
                     System.out.println();

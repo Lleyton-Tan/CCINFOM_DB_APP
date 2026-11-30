@@ -245,7 +245,6 @@ public class Order_Records_Table {
         // table number and status belong to the whole order, so every row of the order is updated
         int rows = update("UPDATE order_record SET "
                 + "table_number = COALESCE(NULLIF(?, ''), table_number), "
-                + "mode_of_payment = COALESCE(NULLIF(?, ''), mode_of_payment), "
                 + "completion_status = COALESCE(NULLIF(?, ''), completion_status) "
                 + "WHERE order_code = ?",
                 tableNumber, status, code);
@@ -568,7 +567,17 @@ public class Order_Records_Table {
                     // Prints every column of this row
                     for(int i = 1; i <= cols; i++){
 
-                        System.out.printf("%-22s", rs.getString(i));
+                        String value = rs.getString(i);
+
+                        if(value == null){
+                            value = "-";
+                        }
+                        else if(value.length() > 20){
+
+                            value = value.substring(0, 17) + "...";
+                        }
+
+                        System.out.printf("%-22s", value);
                     }
 
                     System.out.println();
