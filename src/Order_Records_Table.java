@@ -102,6 +102,8 @@ public class Order_Records_Table {
 
         int tableNumber = Input.readInt("Table number: ");
 
+        show("SELECT * FROM menu_item");
+
         // every row of this order shares the same order time
         Timestamp orderTime = new Timestamp(System.currentTimeMillis());
 
