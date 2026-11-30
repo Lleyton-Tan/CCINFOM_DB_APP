@@ -30,16 +30,16 @@ public class Inventory_Table {
 
 //initialize inventory_table
     public static void createTable(){
-        String sql = "CREATE TABLE IF NOT EXISTS inventory_table (" +
-                    "ingredient_code INT NOT NULL," +
+        String sql = "CREATE TABLE IF NOT EXISTS inventory (" +
+                    "ingredient_code INT PRIMARY KEY," +
                     "ingredient_name VARCHAR(50) NOT NULL,"+
                     "unit_measure VARCHAR(20) NOT NULL,"+
                     "category VARCHAR(50) NOT NULL,"+
                     "description VARCHAR(300) NULL,"+
-                    "quantity_in_stock INT NOT NULL,"+
-                    "price INT NOT NULL,"+
-                    "expiry_date DATE NULL"+
-                    ")";
+                    "quantity_in_stock DECIMAL(10,3) NOT NULL,"+
+                    "price DECIMAL(10,2) NOT NULL,"+
+                    "expiry_date DATE NULL, "+
+                    "branch_name VARCHAR(50) NOT NULL)";
 
         try (Connection con = DBConnections.getConnection();
              Statement st = con.createStatement()) {
@@ -499,7 +499,7 @@ public class Inventory_Table {
             try {
                 return YearMonth.parse(s);
             } catch (DateTimeParseException e) {
-                System.out.println("Invalid date. Please use YYYY-MM-DD format.");
+                System.out.println("Invalid date. Please use YYYY-MM format.");
             }
         }
     }

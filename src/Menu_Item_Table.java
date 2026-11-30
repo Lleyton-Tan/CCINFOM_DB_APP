@@ -73,9 +73,9 @@ public class Menu_Item_Table {
             CREATE TABLE IF NOT EXISTS menu_item (
                 menu_item_code INT PRIMARY KEY,
                 menu_item_name VARCHAR(100) NOT NULL,
-                price DECIMAL(10,2) NOT NULL,
+                menu_item_price DECIMAL(10,2) NOT NULL,
                 category VARCHAR(50),
-                description VARCHAR(255),
+                description VARCHAR(300),
                 availability_status ENUM('Available', 'Unavailable') NOT NULL DEFAULT 'Available'
             )
             """);
@@ -114,8 +114,8 @@ public class Menu_Item_Table {
                 nextCode = rs.getInt(1) + 1;
             }
 
-            String sql = "INSERT INTO menu_item (menu_item_code, menu_item_name, price,"
-                    + "category, description, availability_status)"
+            String sql = "INSERT INTO menu_item (menu_item_code, menu_item_name, menu_item_price, "
+                    + "category, description, availability_status) "
                     + "VALUES (?, ?, ?, ?, ?, ?)";
 
             // prepares the statement
@@ -169,7 +169,7 @@ public class Menu_Item_Table {
         // COALESCE(NULLIF(?, ''), column): if the input is blank, keep the old value
         int rows = update("UPDATE menu_item SET "
                 + "menu_item_name = COALESCE(NULLIF(?, ''), menu_item_name), "
-                + "price = COALESCE(NULLIF(?, ''), price), "
+                + "menu_item_price = COALESCE(NULLIF(?, ''), menu_item_price), "
                 + "category = COALESCE(NULLIF(?, ''), category), "
                 + "description = COALESCE(NULLIF(?, ''), description), "
                 + "availability_status = COALESCE(NULLIF(?, ''), availability_status) "
@@ -256,7 +256,7 @@ public class Menu_Item_Table {
                     String min_price = Input.readDecimal("Minimum price: ");
                     String max_price = Input.readDecimal("Maximum price: ");
 
-                    show("SELECT * FROM menu_item WHERE price BETWEEN ? AND ? ", min_price, max_price);
+                    show("SELECT * FROM menu_item WHERE menu_item_price BETWEEN ? AND ? ", min_price, max_price);
 
                     break;
                 }
