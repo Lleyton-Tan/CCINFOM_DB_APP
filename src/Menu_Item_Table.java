@@ -181,6 +181,12 @@ public class Menu_Item_Table {
         // at least 1 row was changed
         if(rows > 0){
 
+            // menu_item_ingredient keeps its own copy of the name (per the ERD), so keep it in sync
+            if(!name.isEmpty()){
+
+                update("UPDATE menu_item_ingredient SET menu_item_name = ? WHERE menu_item_code = ?", name, code);
+            }
+
             System.out.println("Record updated!");
         }
         else if(rows == 0){
@@ -191,6 +197,8 @@ public class Menu_Item_Table {
 
     // removes a row/record
     public void deleteRecord(){
+
+        show("SELECT * FROM menu_item");
 
         String code = String.valueOf(Input.readInt("Menu item code to delete: "));
 
@@ -257,6 +265,13 @@ public class Menu_Item_Table {
 
                     String min_price = Input.readDecimal("Minimum price: ");
                     String max_price = Input.readDecimal("Maximum price: ");
+
+                    if(new java.math.BigDecimal(min_price).compareTo(new java.math.BigDecimal(max_price)) > 0){
+
+                        System.out.println("Minimum price cannot be greater than maximum price.");
+
+                        break;
+                    }
 
                     show("SELECT * FROM menu_item WHERE menu_item_price BETWEEN ? AND ? ", min_price, max_price);
 
@@ -349,6 +364,14 @@ public class Menu_Item_Table {
 
             //runs the command and returns how many rows it affected
             return ps.executeUpdate();
+        }
+        catch(SQLIntegrityConstraintViolationException e){
+
+            // a menu item that is still used by ingredients or orders cannot be deleted
+            System.out.println("Cannot delete: this menu item is still used in menu item ingredients or order records. "
+                    + "Remove those records first, or set the item to Unavailable instead.");
+
+            return -1;
         }
         catch(SQLException e){
 
